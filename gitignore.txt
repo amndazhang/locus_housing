@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Large or private data
+*.parquet
+data/*
+!data/README.md
+outputs/
+results/
+results_*/
+
+# Generated files
+ablation_page/index.html
+raw_extracted_micro_topics.csv
+extracted_locus_taxonomy.md
+labeling_sample.csv
+llm_labels.csv
+combined_labels.csv
+*.xlsx
