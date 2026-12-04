@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locus Housing Ablation Bench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one working column, numbered by the order you do things; results ledger at the end. */
+:root{
+  --paper:#f4f5f2; --panel:#ffffff; --ink:#1b2422; --muted:#5d6966; --line:#d5dad6;
+  --accent:#0f5e59; --accent-ink:#ffffff; --good:#2c7a3f; --bad:#b0412c; --warn:#946200;
+  --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#131817; --panel:#1b2221; --ink:#e6ebe8; --muted:#9aa7a3; --line:#2f3a38;
+    --accent:#5cc4bb; --accent-ink:#0c1514; --good:#6fc483; --bad:#ee8f7a; --warn:#e0b455; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#131817; --panel:#1b2221; --ink:#e6ebe8; --muted:#9aa7a3; --line:#2f3a38;
+  --accent:#5cc4bb; --accent-ink:#0c1514; --good:#6fc483; --bad:#ee8f7a; --warn:#e0b455; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.5 var(--body)}
+main{max-width:940px;margin:0 auto;padding:28px 16px 64px;display:flex;flex-direction:column;gap:22px}
+h1{font:600 30px/1.15 var(--display);margin:0;text-wrap:balance}
+h2{font:600 17px/1.3 var(--body);margin:0;text-wrap:balance}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.step{font:500 12px var(--mono);color:var(--accent);letter-spacing:.04em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:500 14px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;border-radius:7px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.note{font-size:13px;color:var(--muted)}
+.batch{display:grid;grid-template-columns:76px 1fr auto auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.batch:first-of-type{border-top:0}
+.ids{font:13px var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.pill{font:500 12px var(--mono);padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.done{color:var(--good);border-color:var(--good)}
+.pill.part{color:var(--warn);border-color:var(--warn)}
+textarea{width:100%;min-height:150px;font:13px/1.45 var(--mono);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:10px;resize:vertical}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--muted);font-size:12.5px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono)}
+.up{color:var(--good)} .down{color:var(--bad)}
+.msg{font-size:14px} .msg.err{color:var(--bad)} .msg.ok{color:var(--good)}
+details summary{cursor:pointer;font-weight:500}
+pre{white-space:pre-wrap;font:12.5px/1.5 var(--mono);background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:12px;margin:8px 0 0;max-height:340px;overflow:auto}
+@media (max-width:560px){.batch{grid-template-columns:1fr auto}.batch .ids{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:8px">
+  <h1>Locus Housing Ablation Bench</h1>
+  <p class="lede">Tests which parts of the codebook help a model label <span id="nEx"></span> expert-labelled excerpts. Pick a codebook version, copy each batch into a new chat, paste the model's reply back here, and the scores fill in.</p>
+</header>
+
+<section>
+  <span class="step">STEP 1 · CODEBOOK VERSION</span>
+  <div class="row" id="vers"></div>
+  <p class="note" id="vdesc"></p>
+  <div class="row"><span class="note">Run</span><span id="runs" class="row"></span><span class="note">Use runs 2 and 3 to repeat a version and see how much scores vary by chance.</span></div>
+  <details><summary>Show the instructions this version sends</summary><pre id="preview"></pre></details>
+</section>
+
+<section>
+  <span class="step">STEP 2 · COPY EACH BATCH INTO A NEW CHAT</span>
+  <p class="note">Start a fresh chat for every batch, with memory and custom instructions off. Use the same model throughout.</p>
+  <div id="batches"></div>
+  <p class="msg" id="copymsg" role="status"></p>
+  <textarea id="fallback" hidden aria-label="Prompt text to copy manually"></textarea>
+</section>
+
+<section>
+  <span class="step">STEP 3 · PASTE THE MODEL'S REPLY</span>
+  <p class="note">Paste the reply lines (ID | Primary Category | Subcategory). It is scored against the version and run selected above.</p>
+  <textarea id="reply" placeholder="7 | Core Housing | Occupants and Tenants"></textarea>
+  <div class="row"><button class="primary" id="score">Score reply</button><button id="clearrun">Clear this version and run</button></div>
+  <p class="msg" id="scoremsg" role="status"></p>
+</section>
+
+<section>
+  <span class="step">RESULTS</span>
+  <h2>Accuracy against the AGREE labels</h2>
+  <div class="scroll"><table id="summary"></table></div>
+  <p class="note">Change is measured against the full codebook on the same run (run 1 if that run is missing). With about 50 excerpts, gaps under roughly 10 points are within chance. "Excl. disputed" leaves out excerpts 19, 24, 34 and 45, where the agreed label matched neither expert's first answer.</p>
+  <div class="row"><button id="copyres">Copy results as a table</button><span class="note">Scores are kept in this browser only. Copy them into your spreadsheet when a version is finished.</span></div>
+  <h2 id="missh">Misses for the selected version and run</h2>
+  <div class="scroll"><table id="misses"></table></div>
+</section>
+</main>
+
+<script>
+const DATA = __DATA__;
+const EX = DATA.ex, BATCHES = DATA.batches, HARD = new Set(DATA.hard);
+const BYID = Object.fromEntries(EX.map(e => [e.id, e]));
+document.getElementById('nEx').textContent = EX.length;
+
+const T1 = [
+ ["Core Housing","Referring to occupants and tenants, building code and habitability, and residential development standards, core housing refers to laws concerning housing and the people who are direct stakeholders."],
+ ["Housing-Adjacent","Referring to land use and zoning, environment and landscaping, and property maintenance and nuisance, adjacent housing-based laws have a different purpose than housing but have at least one component related to residential property, residents or other stakeholders."],
+ ["Not Housing","No provision of the law refers to residential property, residents or its stakeholders and is instead centred around public right-of-way, business licensing, parks and public space, utilities and environmental health, and government administration, public safety and enforcement."]
+];
+const T2 = [
+ ["Core Housing","Occupants and Tenants",["Residential Occupancy Regulations","Tenant Protections & Rent Regulation"]],
+ ["Core Housing","Residential Building Code & Habitability",["Housing Safety and Habitability","Unsafe Building Regulations"]],
+ ["Core Housing","Residential Development Standards",["Housing Development Standards","Residential Zoning & Land Use (Permitted Uses, Setbacks, Minimum Lot Size)"]],
+ ["Housing-Adjacent","Land Use & Zoning",["Setbacks & Lot-Line Distances","Off-Street Parking Requirements"]],
+ ["Housing-Adjacent","Environment & Landscaping",["Landscaping & Tree Preservation","Stormwater, Drainage & Floodplain Management"]],
+ ["Housing-Adjacent","Property Maintenance & Nuisance",["Sidewalk Maintenance & Fence Permits","Residential Quiet Hours, Pet/Livestock Rules, Yard Waste & Burning"]],
+ ["Not Housing","Public Right-of-Way",["Public Street & Sidewalk Encroachments","Traffic, Crosswalks & Street Design Standards"]],
+ ["Not Housing","Business",["Business Licensing","Commercial Business & Occupation Permits","Alcohol, Massage, Food & Contractor Licensing"]],
+ ["Not Housing","Parks and Public Spaces",["Park Facilities & Public Space Governance","Public Encampments & Camping Regulations"]],
+ ["Not Housing","Utilities & Environmental Health",["Commercial Waste, Grease Interceptors & Sewage Infrastructure","Smoking Prohibitions, Wild Animals & General Environmental Health"]],
+ ["Not Housing","Government Administration, Public Safety & Enforcement",["General Ordinance Enforcement, Misdemeanor Penalties & Fines","Vehicle-focused Removal & Impoundment Procedures","City Departments, Officers, Personnel, Finance, Procurement & Taxation"]]
+];
+const INSTR1 = [
+ "Choose the main category of the excerpt as a whole. A section may contain multiple functions.",
+ "How to decide between close labels:",
+ "- Check who the text is talking to. Duties on the public or regulated parties point to Rules. Steps for officials or applicants point to Process. Consequences for violations point to Enforcement. Definitions or purpose point to Context.",
+ "- “Shall” or “must” doesn’t automatically mean Rules. If the duty falls on a clerk, board, or other city official, it is usually Process.",
+ "- If a rule and its penalty appear together, choose whichever dominates the excerpt and pick the closer one in terms of meaning."
+].join("\n");
+const INSTR2 = [
+ "- Choose the one topic the regulated conduct, or the rule being enforced, is about.",
+ "- For Enforcement, choose the topic of the underlying rule, not “penalties.” A fine for a noise violation is Noise/Nuisance.",
+ "- If a penalty clause covers a whole code with no specific topic, choose Other and say “general penalty” in Notes.",
+ "- If two topics fit, pick the dominant one. Housing and Building/Safety overlap most often. Housing is about tenancy, occupancy, and habitability. Building/Safety is about construction, fire, and structural safety."
+].join("\n");
+const VERSIONS = [
+ {k:"full",   name:"Full codebook",        defs:1, ex:1, instr:1, d:"Baseline. Tier 1 definitions, the Tier 2 table with its Examples column, and the decision instructions, as written in the codebook."},
+ {k:"nodefs", name:"No Tier 1 definitions", defs:0, ex:1, instr:1, d:"Removes the three Tier 1 definitions; the model sees only the Tier 1 label names."},
+ {k:"noex",   name:"No Examples column",    defs:1, ex:0, instr:1, d:"Removes the Examples column from the Tier 2 table; the model sees only subcategory names."},
+ {k:"noinstr",name:"No decision instructions", defs:1, ex:1, instr:0, d:"Removes the instructions under both tables (how to decide between close labels, how to pick a topic)."},
+ {k:"labels", name:"Labels only",           defs:0, ex:0, instr:0, d:"The floor. Label names for both tiers and nothing else."}
+];
+
+function instructions(v){
+  let s = "You are classifying excerpts from U.S. city and county laws by how each one relates to housing. Use only the text shown, without researching the underlying ordinance or adding missing context.\n\n";
+  s += "PRIMARY CATEGORY (TIER 1)\n";
+  s += T1.map(t => v.defs ? "- " + t[0] + ": " + t[1] : "- " + t[0]).join("\n") + "\n";
+  if (v.instr) s += "\n" + INSTR1 + "\n";
+  s += "\nSUBCATEGORY (TIER 2)\nChoose one subcategory within the Tier 1 category you selected.\n";
+  for (const t of T1){
+    s += t[0] + ":\n";
+    for (const r of T2) if (r[0] === t[0]) s += "- " + r[1] + (v.ex ? "  (examples: " + r[2].join("; ") + ")" : "") + "\n";
+  }
+  if (v.instr) s += "\n" + INSTR2 + "\n";
+  s += "\nOUTPUT\nGive both labels for every excerpt. Reply with one line per excerpt and nothing else, in this form, copying the labels exactly as written above:\nID | Primary Category | Subcategory\n";
+  return s;
+}
+function prompt(v, b){
+  let s = instructions(v) + "\nEXCERPTS\n";
+  for (const id of b){ const e = BYID[id]; s += "\n===== EXCERPT " + id + " =====\nHeading: " + e.h + "\nText:\n" + e.c + "\n"; }
+  s += "\n===== END OF EXCERPTS =====\nReply now with one line per excerpt: ID | Primary Category | Subcategory";
+  return s;
+}
+
+/* ---- scoring ---- */
+const norm = s => String(s).toLowerCase().replace(/\[[^\]]*\]/g,"").replace(/&/g,"and").replace(/[^a-z0-9]+/g,"");
+function tier1(s){ const n = norm(s); return n.includes("adjacent") ? "adjacent" : n.includes("core") ? "core" : n.includes("not") ? "not" : "?"; }
+const T2N = T2.map(r => [norm(r[1]), r[1]]);
+function tier2(s){ const n = norm(s); if (!n) return "?"; for (const [k,name] of T2N) if (n === k) return name; for (const [k,name] of T2N) if (n.startsWith(k) || k.startsWith(n)) return name; return "?"; }
+function parse(text){
+  const out = {}, bad = [];
+  for (const line of text.split(/\r?\n/)){
+    const m = line.replace(/\*/g,"").match(/^\s*\|?\s*(?:excerpt\s*)?(\d{1,3})\s*\|\s*([^|]+)\|\s*([^|]+?)\s*\|?\s*$/i);
+    if (!m) continue;
+    if (!BYID[m[1]]) { bad.push(m[1]); continue; }
+    out[m[1]] = {a: tier1(m[2]), b: tier2(m[3]), raw: m[2].trim() + " | " + m[3].trim()};
+  }
+  return {out, bad};
+}
+
+/* ---- state ---- */
+let R = {}; let cur = "full", run = 1;
+const KEY = "locus-ablation-v1";
+try { R = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch(e) { R = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(R)); } catch(e) {} };
+const rk = (k, r) => k + "#" + r;
+const $ = id => document.getElementById(id);
+const el = (tag, props, kids) => { const n = document.createElement(tag); Object.assign(n, props || {}); (kids || []).forEach(k => n.append(k)); return n; };
+
+function stats(key){
+  const d = R[key]; if (!d) return null;
+  let n=0,c1=0,c2=0,ne=0,e1=0,e2=0;
+  for (const id in d){ const e = BYID[id]; if (!e) continue; n++;
+    const ok1 = d[id].a === tier1(e.g1), ok2 = ok1 && d[id].b === tier2(e.g2);
+    c1 += ok1; c2 += ok2; if (!HARD.has(id)) { ne++; e1 += ok1; e2 += ok2; } }
+  return n ? {n, p1:100*c1/n, p2:100*c2/n, q1: ne?100*e1/ne:0, q2: ne?100*e2/ne:0} : null;
+}
+const pct = x => x.toFixed(0) + "%";
+function delta(x, base){ if (base == null) return el("td",{className:"num",textContent:"–"}); const d = x - base; return el("td",{className:"num " + (d>0.5?"up":d<-0.5?"down":""),textContent:(d>0?"+":"") + d.toFixed(0)}); }
+
+function render(){
+  const v = VERSIONS.find(x => x.k === cur);
+  $("vers").replaceChildren(...VERSIONS.map(x => el("button",{textContent:x.name, onclick:()=>{cur=x.k;render();}, ariaPressed:String(x.k===cur)})));
+  $("runs").replaceChildren(...[1,2,3].map(r => el("button",{textContent:String(r), onclick:()=>{run=r;render();}, ariaPressed:String(r===run)})));
+  $("vdesc").textContent = v.d;
+  $("preview").textContent = instructions(v);
+  const d = R[rk(cur,run)] || {};
+  $("batches").replaceChildren(...BATCHES.map((b,i) => {
+    const done = b.filter(id => d[id]).length;
+    const chars = prompt(v,b).length;
+    const pill = el("span",{className:"pill" + (done===b.length?" done":done?" part":""), textContent: done===b.length?"scored":done?done+"/"+b.length+" scored":"not scored"});
+    return el("div",{className:"batch"},[
+      el("strong",{textContent:"Batch " + (i+1)}),
+      el("span",{className:"ids",textContent:"Excerpts " + b.join(", ") + "  ·  " + Math.round(chars/1000) + "k characters"}),
+      pill,
+      el("button",{textContent:"Copy prompt", onclick:()=>copy(prompt(v,b), "Batch " + (i+1) + " copied. Paste it into a new chat.")})
+    ]);
+  }));
+  // summary
+  const head = el("tr",{},["Version","Run","Scored","Tier 1","Tier 2","Tier 1 change","Tier 2 change","Tier 1 excl. disputed","Tier 2 excl. disputed"].map((t,i)=>el("th",{textContent:t,className:i>0?"num":""})));
+  const rows = [head];
+  for (const x of VERSIONS) for (const r of [1,2,3]){
+    const s = stats(rk(x.k,r)); if (!s) continue;
+    const base = x.k==="full" ? null : (stats(rk("full",r)) || stats(rk("full",1)));
+    rows.push(el("tr",{},[
+      el("td",{textContent:x.name}), el("td",{className:"num",textContent:String(r)}),
+      el("td",{className:"num",textContent:s.n + "/" + EX.length}),
+      el("td",{className:"num",textContent:pct(s.p1)}), el("td",{className:"num",textContent:pct(s.p2)}),
+      delta(s.p1, base && base.p1), delta(s.p2, base && base.p2),
+      el("td",{className:"num",textContent:pct(s.q1)}), el("td",{className:"num",textContent:pct(s.q2)})
+    ]));
+  }
+  if (rows.length === 1) rows.push(el("tr",{},[el("td",{colSpan:9,className:"note",textContent:"No replies scored yet. Start with the full codebook, batch 1."})]));
+  rows.push(el("tr",{},[el("td",{textContent:"Two experts, before reconciling"}),el("td",{className:"num",textContent:"–"}),el("td",{className:"num",textContent:"50/50"}),el("td",{className:"num",textContent:"78%"}),el("td",{className:"num",textContent:"54%"}),el("td",{className:"num",textContent:"–"}),el("td",{className:"num",textContent:"–"}),el("td",{className:"num",textContent:"–"}),el("td",{className:"num",textContent:"–"})]));
+  $("summary").replaceChildren(...rows);
+  // misses
+  $("missh").textContent = "Misses: " + v.name + ", run " + run;
+  const mr = [el("tr",{},["Excerpt","Heading","Model answered","Agreed label"].map(t=>el("th",{textContent:t})))];
+  for (const e of EX){ const m = d[e.id]; if (!m) continue;
+    if (m.a === tier1(e.g1) && m.b === tier2(e.g2)) continue;
+    mr.push(el("tr",{},[el("td",{className:"num",textContent:e.id + (HARD.has(e.id)?" *":"")}),el("td",{textContent:e.h.replace(/^#+\s*/,"").slice(0,70)}),el("td",{textContent:m.raw}),el("td",{textContent:e.g1 + " | " + e.g2.replace(/\s*\[[^\]]*\]/,"")})])); }
+  if (mr.length === 1) mr.push(el("tr",{},[el("td",{colSpan:4,className:"note",textContent:Object.keys(d).length?"No misses.":"Nothing scored for this version and run yet."})]));
+  $("misses").replaceChildren(...mr);
+}
+
+function copy(text, okmsg){
+  const done = ok => { $("copymsg").className = "msg " + (ok?"ok":"err"); $("copymsg").textContent = ok ? okmsg : "Copying was blocked. The text is in the box below: click in it, select all, and copy."; };
+  const fb = () => { const t = $("fallback"); t.hidden = false; t.value = text; t.focus(); t.select(); let ok = false; try { ok = document.execCommand("copy"); } catch(e) {} if (ok) t.hidden = true; done(ok); };
+  try { navigator.clipboard.writeText(text).then(() => { $("fallback").hidden = true; done(true); }, fb); } catch(e) { fb(); }
+}
+
+$("score").onclick = () => {
+  const {out, bad} = parse($("reply").value); const ids = Object.keys(out); const m = $("scoremsg");
+  if (!ids.length){ m.className = "msg err"; m.textContent = "No lines in the form ID | Primary Category | Subcategory were found. Paste the model's reply lines and try again."; return; }
+  const key = rk(cur,run); R[key] = Object.assign(R[key] || {}, out); save();
+  const unk = ids.filter(id => out[id].a === "?" || out[id].b === "?");
+  m.className = "msg ok";
+  m.textContent = "Scored " + ids.length + " excerpts." + (unk.length ? " Labels not recognised for excerpt " + unk.join(", ") + " (counted as wrong)." : "") + (bad.length ? " Ignored unknown IDs: " + bad.join(", ") + "." : "");
+  $("reply").value = ""; render();
+};
+$("clearrun").onclick = () => { delete R[rk(cur,run)]; save(); $("scoremsg").className = "msg"; $("scoremsg").textContent = "Cleared " + VERSIONS.find(x=>x.k===cur).name + ", run " + run + "."; render(); };
+$("copyres").onclick = () => {
+  let t = "Version\tRun\tScored\tTier 1 %\tTier 2 %\tTier 1 % excl. disputed\tTier 2 % excl. disputed\n";
+  for (const x of VERSIONS) for (const r of [1,2,3]){ const s = stats(rk(x.k,r)); if (s) t += [x.name,r,s.n,s.p1.toFixed(1),s.p2.toFixed(1),s.q1.toFixed(1),s.q2.toFixed(1)].join("\t") + "\n"; }
+  t += "\nVersion\tRun\tExcerpt\tModel Tier 1 | Tier 2\tAgreed Tier 1\tAgreed Tier 2\tTier 1 correct\tTier 2 correct\n";
+  for (const x of VERSIONS) for (const r of [1,2,3]){ const d = R[rk(x.k,r)]; if (!d) continue;
+    for (const e of EX){ const m = d[e.id]; if (!m) continue; const ok1 = m.a === tier1(e.g1), ok2 = ok1 && m.b === tier2(e.g2); t += [x.name,r,e.id,m.raw,e.g1,e.g2,ok1?1:0,ok2?1:0].join("\t") + "\n"; } }
+  copy(t, "Results copied. Paste them into a spreadsheet.");
+};
+render();
+</script>
+</body>
+</html>
